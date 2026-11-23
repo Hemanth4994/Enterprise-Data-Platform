@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: raw_orders_csv
+      - name: raw_order_items_csv
+      - name: raw_customers_cdc
+      - name: raw_weather_api

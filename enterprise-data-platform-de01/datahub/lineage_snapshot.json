@@ -1,0 +1,16 @@
+{
+  "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.marts.mart_daily_revenue,PROD)": [
+    "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.intermediate.int_order_enriched,PROD)"
+  ],
+  "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.intermediate.int_order_enriched,PROD)": [
+    "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.staging.stg_orders,PROD)",
+    "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.staging.stg_order_items,PROD)",
+    "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.staging.stg_customers,PROD)"
+  ],
+  "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.staging.stg_orders,PROD)": [
+    "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.raw.raw_orders_csv,PROD)"
+  ],
+  "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.staging.stg_customers,PROD)": [
+    "urn:li:dataset:(urn:li:dataPlatform:postgres,enterprise_dw.raw.raw_customers_cdc,PROD)"
+  ]
+}

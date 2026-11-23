@@ -1,0 +1,12 @@
+enterprise_data_platform:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('WAREHOUSE_PG_HOST', 'localhost') }}"
+      port: "{{ env_var('WAREHOUSE_PG_PORT', '5434') | as_number }}"
+      user: "{{ env_var('WAREHOUSE_PG_USER', 'dw_user') }}"
+      password: "{{ env_var('WAREHOUSE_PG_PASSWORD', 'dw_pass') }}"
+      dbname: "{{ env_var('WAREHOUSE_PG_DB', 'enterprise_dw') }}"
+      schema: analytics
+      threads: 4

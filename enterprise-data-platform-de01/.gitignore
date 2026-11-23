@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+venv/
+dbt_project/target/
+dbt_warehouse/target/
+data/raw/*.csv
+feature_repo/data/*.db
+feature_repo/data/*.parquet
+.DS_Store

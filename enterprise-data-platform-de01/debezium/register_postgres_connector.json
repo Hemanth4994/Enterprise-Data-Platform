@@ -1,0 +1,18 @@
+{
+  "name": "olist-source-postgres-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "source-postgres",
+    "database.port": "5432",
+    "database.user": "olist_user",
+    "database.password": "olist_pass",
+    "database.dbname": "olist_oltp",
+    "topic.prefix": "olist_cdc",
+    "plugin.name": "pgoutput",
+    "slot.name": "debezium_olist_slot",
+    "publication.autocreate.mode": "filtered",
+    "table.include.list": "oltp.customers,oltp.orders,oltp.order_items",
+    "tombstones.on.delete": "false",
+    "decimal.handling.mode": "double"
+  }
+}

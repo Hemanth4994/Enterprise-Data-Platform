@@ -1,0 +1,13 @@
+source:
+  type: postgres
+  config:
+    host_port: "warehouse-postgres:5432"
+    database: "enterprise_dw"
+    username: "${WAREHOUSE_PG_USER}"
+    password: "${WAREHOUSE_PG_PASSWORD}"
+    schema_pattern:
+      allow: ["raw", "staging", "intermediate", "marts"]
+sink:
+  type: datahub-rest
+  config:
+    server: "${DATAHUB_GMS_URL}"

@@ -1,0 +1,22 @@
+name: enterprise_data_platform
+version: "1.0.0"
+config-version: 2
+
+profile: enterprise_data_platform
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  enterprise_data_platform:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table

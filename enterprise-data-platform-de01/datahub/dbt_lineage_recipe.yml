@@ -1,0 +1,10 @@
+source:
+  type: dbt
+  config:
+    manifest_path: "dbt_project/target/manifest.json"
+    catalog_path: "dbt_project/target/catalog.json"
+    target_platform: "postgres"
+sink:
+  type: datahub-rest
+  config:
+    server: "${DATAHUB_GMS_URL}"

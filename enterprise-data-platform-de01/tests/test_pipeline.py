@@ -8,9 +8,14 @@ import pandas as pd
 import yaml
 
 from src.ingestion.generate_sample_data import generate_olist_sample
-from src.ingestion.csv_ingestor import read_csv_records, upsert_rows_sqlite_or_pg
+from src.ingestion.csv_ingestor import (
+    ORDERS_COLUMNS,
+    project_records,
+    read_csv_records,
+    upsert_rows_sqlite_or_pg,
+)
 from src.ingestion.api_ingestor import parse_open_meteo_payload
-from src.cdc.cdc_consumer import parse_debezium_event
+from src.cdc.cdc_consumer import deduplicate_cdc_records, parse_debezium_event
 from src.quality.run_dq_checks import validate_orders_and_items
 from src.monitoring.sla_alerts import build_alert_payload
 from datahub.emit_lineage import export_lineage_snapshot
@@ -25,9 +30,14 @@ class TestDE01Pipeline(unittest.TestCase):
             stats = generate_olist_sample(tmp_path, num_orders=60, seed=7)
             self.assertEqual(stats["orders"], 60)
             self.assertEqual(stats["customers"], 40)
-            res = validate_orders_and_items(tmp_path / "orders.csv", tmp_path / "order_items.csv")
+            res = validate_orders_and_items(
+                tmp_path / "orders.csv",
+                tmp_path / "order_items.csv",
+                tmp_path / "customers.csv",
+            )
             self.assertTrue(res["success"])
             self.assertEqual(res["failures"], [])
+            self.assertEqual(res["customers_checked"], 40)
 
     def test_dq_gate_halts_on_bad_data(self):
         with tempfile.TemporaryDirectory() as td:
@@ -49,6 +59,37 @@ class TestDE01Pipeline(unittest.TestCase):
             self.assertTrue(any("duplicate keys" in f for f in res["failures"]))
             self.assertTrue(any("negative values" in f for f in res["failures"]))
 
+    def test_dq_accepts_real_olist_edge_cases_and_rejects_orphans(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp_path = Path(td)
+            generate_olist_sample(tmp_path, num_orders=10, seed=3)
+            orders_path = tmp_path / "orders.csv"
+            items_path = tmp_path / "order_items.csv"
+            customers_path = tmp_path / "customers.csv"
+
+            orders_df = pd.read_csv(orders_path)
+            # Inject real Olist statuses ('approved', 'unavailable') and null delivery on 'delivered'
+            orders_df.loc[0, "order_status"] = "approved"
+            orders_df.loc[0, "order_delivered_customer_date"] = None
+            orders_df.loc[1, "order_status"] = "unavailable"
+            orders_df.loc[1, "order_delivered_customer_date"] = None
+            orders_df.loc[2, "order_status"] = "delivered"
+            orders_df.loc[2, "order_delivered_customer_date"] = None
+            orders_df.to_csv(orders_path, index=False)
+
+            res = validate_orders_and_items(orders_path, items_path, customers_path)
+            self.assertTrue(res["success"], f"Unexpected failures: {res['failures']}")
+            self.assertEqual(res["profile"]["delivered_orders_missing_delivery_date"], 1)
+
+            # Still reject unknown order_status and orphan customer_id
+            orders_df.loc[3, "order_status"] = "bogus_status"
+            orders_df.loc[4, "customer_id"] = "cust_unknown_999"
+            orders_df.to_csv(orders_path, index=False)
+            bad_res = validate_orders_and_items(orders_path, items_path, customers_path)
+            self.assertFalse(bad_res["success"])
+            self.assertTrue(any("invalid values" in f for f in bad_res["failures"]))
+            self.assertTrue(any("unknown customer_id" in f for f in bad_res["failures"]))
+
     def test_api_payload_parsing(self):
         mock_payload = {
             "daily": {
@@ -62,12 +103,17 @@ class TestDE01Pipeline(unittest.TestCase):
         self.assertEqual(rows[0]["city"], "Sao Paulo")
         self.assertEqual(rows[1]["precipitation_mm"], 12.5)
 
-    def test_debezium_cdc_event_parsing(self):
+    def test_debezium_cdc_event_parsing_and_deduplication(self):
         update_evt = {
             "payload": {
                 "op": "u",
                 "ts_ms": 1760000000000,
-                "after": {"customer_id": "cust_001", "customer_city": "Campinas", "customer_state": "SP"},
+                "after": {
+                    "customer_id": "cust_001",
+                    "customer_unique_id": "uniq_001",
+                    "customer_city": "Campinas",
+                    "customer_state": "SP",
+                },
             }
         }
         parsed = parse_debezium_event(update_evt)
@@ -78,14 +124,37 @@ class TestDE01Pipeline(unittest.TestCase):
             "payload": {
                 "op": "d",
                 "ts_ms": 1760000005000,
-                "before": {"customer_id": "cust_002"},
+                "before": {
+                    "customer_id": "cust_002",
+                    "customer_unique_id": "uniq_002",
+                    "customer_city": "Rio de Janeiro",
+                    "customer_state": "RJ",
+                },
             }
         }
         parsed_del = parse_debezium_event(delete_evt)
         self.assertEqual(parsed_del["cdc_op"], "d")
         self.assertEqual(parsed_del["customer_id"], "cust_002")
 
-    def test_idempotent_upsert(self):
+        newer_evt = parse_debezium_event({
+            "payload": {
+                "op": "u",
+                "ts_ms": 1760000010000,
+                "after": {
+                    "customer_id": "cust_001",
+                    "customer_unique_id": "uniq_001",
+                    "customer_city": "Santos",
+                    "customer_state": "SP",
+                },
+            }
+        })
+        deduped = deduplicate_cdc_records([parsed, parsed_del, newer_evt])
+        by_id = {r["customer_id"]: r for r in deduped}
+        self.assertEqual(len(by_id), 2)
+        self.assertEqual(by_id["cust_001"]["customer_city"], "Santos")
+        self.assertEqual(by_id["cust_002"]["cdc_op"], "d")
+
+    def test_idempotent_upsert_and_record_projection(self):
         with tempfile.TemporaryDirectory() as td:
             tmp_path = Path(td)
             generate_olist_sample(tmp_path, num_orders=30, seed=5)
@@ -101,6 +170,14 @@ class TestDE01Pipeline(unittest.TestCase):
                 )
             """)
             rows = read_csv_records(tmp_path / "orders.csv")
+            projected = project_records(rows, ORDERS_COLUMNS)
+            self.assertNotIn("order_approved_at", projected[0])
+            empty_deliv = project_records(
+                [{"order_id": "o_empty", "order_delivered_customer_date": ""}],
+                ORDERS_COLUMNS,
+            )
+            self.assertIsNone(empty_deliv[0]["order_delivered_customer_date"])
+
             first = upsert_rows_sqlite_or_pg(conn, "raw_orders", rows, ["order_id"])
             second = upsert_rows_sqlite_or_pg(conn, "raw_orders", rows, ["order_id"])
             self.assertEqual(first, 30)
@@ -135,6 +212,15 @@ class TestDE01Pipeline(unittest.TestCase):
         ]:
             loaded = json.loads(json_path.read_text(encoding="utf-8"))
             self.assertIsInstance(loaded, dict, f"Invalid JSON in {json_path}")
+
+    def test_real_olist_dataset_dq_if_present(self):
+        orders_csv = ROOT / "data" / "raw" / "orders.csv"
+        items_csv = ROOT / "data" / "raw" / "order_items.csv"
+        customers_csv = ROOT / "data" / "raw" / "customers.csv"
+        if not (orders_csv.exists() and items_csv.exists() and customers_csv.exists()):
+            self.skipTest("Raw Olist CSVs not present in data/raw")
+        res = validate_orders_and_items(orders_csv, items_csv, customers_csv)
+        self.assertTrue(res["success"], f"Real Olist DQ failed: {res['failures']}")
 
 
 if __name__ == "__main__":

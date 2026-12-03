@@ -1,0 +1,10 @@
+FROM apache/airflow:2.9.2-python3.11
+
+RUN pip install --no-cache-dir \
+    "dbt-postgres>=1.8.0,<1.10.0" \
+    "dbt-core>=1.8.0,<1.10.0" \
+    psycopg2-binary \
+    pandas \
+    requests \
+    pyyaml \
+    kafka-python

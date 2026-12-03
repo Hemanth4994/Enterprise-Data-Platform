@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS raw.raw_orders_csv (
     customer_id VARCHAR(64) NOT NULL,
     order_status VARCHAR(32) NOT NULL,
     order_purchase_timestamp TIMESTAMP NOT NULL,
+    order_approved_at TIMESTAMP,
+    order_delivered_carrier_date TIMESTAMP,
     order_delivered_customer_date TIMESTAMP,
     order_estimated_delivery_date TIMESTAMP NOT NULL,
     ingested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -19,6 +21,7 @@ CREATE TABLE IF NOT EXISTS raw.raw_order_items_csv (
     order_item_id INT NOT NULL,
     product_id VARCHAR(64) NOT NULL,
     seller_id VARCHAR(64) NOT NULL,
+    shipping_limit_date TIMESTAMP,
     price NUMERIC(12, 2) NOT NULL,
     freight_value NUMERIC(12, 2) NOT NULL,
     ingested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

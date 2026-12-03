@@ -2,6 +2,8 @@
 from typing import Any
 import requests
 
+from src.ingestion.csv_ingestor import get_pg_connection, upsert_rows_sqlite_or_pg
+
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 HUB_COORDINATES = {
@@ -39,3 +41,29 @@ def parse_open_meteo_payload(city: str, payload: dict[str, Any]) -> list[dict[st
             "precipitation_mm": float(p) if p is not None else 0.0,
         })
     return records
+
+
+def ingest_weather_to_warehouse(conn=None) -> int:
+    """Fetch weather forecasts for Brazilian logistics hubs and upsert into raw.raw_weather_api."""
+    all_rows: list[dict[str, Any]] = []
+    for city, (lat, lon) in HUB_COORDINATES.items():
+        all_rows.extend(fetch_city_weather(city, lat, lon))
+
+    close_conn = conn is None
+    if conn is None:
+        conn = get_pg_connection("warehouse")
+    try:
+        return upsert_rows_sqlite_or_pg(
+            conn,
+            "raw.raw_weather_api",
+            all_rows,
+            ["observation_date", "city"],
+        )
+    finally:
+        if close_conn:
+            conn.close()
+
+
+if __name__ == "__main__":
+    loaded = ingest_weather_to_warehouse()
+    print(f"Upserted {loaded} Open-Meteo weather rows into raw.raw_weather_api")

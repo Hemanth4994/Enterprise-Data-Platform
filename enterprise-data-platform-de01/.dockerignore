@@ -1,0 +1,10 @@
+.git/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+dbt_project/target/
+dbt_project/logs/
+dbt_project/dbt_packages/

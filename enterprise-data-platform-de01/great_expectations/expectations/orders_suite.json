@@ -20,6 +20,18 @@
       }
     },
     {
+      "expectation_type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "order_purchase_timestamp"
+      }
+    },
+    {
+      "expectation_type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "order_estimated_delivery_date"
+      }
+    },
+    {
       "expectation_type": "expect_column_values_to_be_in_set",
       "kwargs": {
         "column": "order_status",
@@ -29,7 +41,9 @@
           "processing",
           "canceled",
           "invoiced",
-          "created"
+          "created",
+          "approved",
+          "unavailable"
         ]
       }
     }

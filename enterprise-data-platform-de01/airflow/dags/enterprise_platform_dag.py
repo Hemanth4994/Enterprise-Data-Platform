@@ -1,17 +1,18 @@
-"""Main Airflow DAG orchestrating CSV/API ingestion, DQ gate, dbt models, and DataHub lineage."""
+"""Main Airflow DAG orchestrating CSV/API/CDC ingestion, DQ gate, dbt models, and DataHub lineage."""
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
-import subprocess
 
 from airflow import DAG
-from airflow.operators.python import PythonOperator
 from airflow.operators.bash import BashOperator
+from airflow.operators.python import PythonOperator
 
+from src.cdc.cdc_consumer import consume_customer_cdc_events
+from src.ingestion.api_ingestor import ingest_weather_to_warehouse
+from src.ingestion.csv_ingestor import ingest_raw_csvs
 from src.ingestion.generate_sample_data import generate_olist_sample
-from src.ingestion.api_ingestor import HUB_COORDINATES, fetch_city_weather
-from src.quality.run_dq_checks import validate_orders_and_items
 from src.monitoring.sla_alerts import send_sla_miss_alert, send_task_failure_alert
+from src.quality.run_dq_checks import validate_orders_and_items
 
 PROJECT_ROOT = Path(os.getenv("DE01_PROJECT_ROOT", "/opt/airflow/project"))
 
@@ -20,21 +21,26 @@ def _ingest_csv_sources(**context):
     raw_dir = PROJECT_ROOT / "data" / "raw"
     if not (raw_dir / "orders.csv").exists():
         generate_olist_sample(raw_dir)
-    return str(raw_dir)
+    stats = ingest_raw_csvs(raw_dir, load_customers_to_source=True)
+    return stats
 
 
 def _ingest_weather_api(**context):
-    all_rows = []
-    for city, (lat, lon) in HUB_COORDINATES.items():
-        all_rows.extend(fetch_city_weather(city, lat, lon))
-    return len(all_rows)
+    return ingest_weather_to_warehouse()
+
+
+def _consume_cdc_customers(**context):
+    stats = consume_customer_cdc_events(max_idle_ms=10000, from_beginning=True)
+    return stats
 
 
 def _run_data_quality_gate(**context):
     raw_dir = PROJECT_ROOT / "data" / "raw"
+    customers_csv = raw_dir / "customers.csv"
     result = validate_orders_and_items(
         orders_csv=raw_dir / "orders.csv",
         items_csv=raw_dir / "order_items.csv",
+        customers_csv=customers_csv if customers_csv.exists() else None,
     )
     if not result["success"]:
         raise ValueError(f"Data quality gate halted pipeline: {result['failures']}")
@@ -70,6 +76,11 @@ with DAG(
         python_callable=_ingest_weather_api,
     )
 
+    consume_cdc = PythonOperator(
+        task_id="consume_cdc_to_raw",
+        python_callable=_consume_cdc_customers,
+    )
+
     dq_gate = PythonOperator(
         task_id="great_expectations_dq_gate",
         python_callable=_run_data_quality_gate,
@@ -77,7 +88,12 @@ with DAG(
 
     dbt_build = BashOperator(
         task_id="dbt_run_and_test",
-        bash_command=f"cd {PROJECT_ROOT}/dbt_project && dbt run --profiles-dir . && dbt test --profiles-dir .",
+        bash_command=(
+            f"cd {PROJECT_ROOT}/dbt_project && "
+            "dbt run --profiles-dir . && "
+            "dbt test --profiles-dir . && "
+            "dbt docs generate --profiles-dir ."
+        ),
     )
 
     emit_lineage = BashOperator(
@@ -85,4 +101,5 @@ with DAG(
         bash_command=f"python3 {PROJECT_ROOT}/datahub/emit_lineage.py",
     )
 
-    [ingest_csv, ingest_api] >> dq_gate >> dbt_build >> emit_lineage
+    ingest_csv >> consume_cdc
+    [consume_cdc, ingest_api] >> dq_gate >> dbt_build >> emit_lineage

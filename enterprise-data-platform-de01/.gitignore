@@ -4,6 +4,9 @@ __pycache__/
 .venv/
 venv/
 dbt_project/target/
+dbt_project/logs/
+dbt_project/dbt_packages/
+dbt_project/.user.yml
 dbt_warehouse/target/
 data/raw/*.csv
 feature_repo/data/*.db

@@ -19,6 +19,7 @@ ingest-raw:
 cdc-consume:
 	python -m src.cdc.cdc_consumer --from-beginning
 
+# Run standalone pandas data-quality gate
 dq-check:
 	python src/quality/run_dq_checks.py --input data/raw/orders.csv --items data/raw/order_items.csv --customers data/raw/customers.csv
 

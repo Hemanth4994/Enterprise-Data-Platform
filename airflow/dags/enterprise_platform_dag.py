@@ -1,4 +1,4 @@
-"""Main Airflow DAG orchestrating pre-load pandas DQ gate, CSV/API/CDC ingestion, dbt models, and lineage snapshot (JSON)."""
+"""Main Airflow DAG orchestrating pre-load pandas data-quality gate, CSV/API/CDC ingestion, dbt models, and lineage snapshot (JSON export)."""
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
@@ -59,7 +59,7 @@ default_args = {
 with DAG(
     dag_id="de01_enterprise_data_platform",
     default_args=default_args,
-    description="Enforce pre-load pandas DQ gate, ingest CSV/API + CDC, run dbt, export lineage snapshot (JSON)",
+    description="Enforce pre-load pandas data-quality gate, ingest CSV/API + CDC, run dbt, export lineage snapshot (JSON export)",
     schedule="0 2 * * *",
     start_date=datetime(2026, 10, 1),
     catchup=False,

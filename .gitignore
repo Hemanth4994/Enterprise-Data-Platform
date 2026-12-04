@@ -12,3 +12,4 @@ data/raw/*.csv
 feature_repo/data/*.db
 feature_repo/data/*.parquet
 .DS_Store
+.vscode/

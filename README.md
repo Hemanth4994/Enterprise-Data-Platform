@@ -84,8 +84,8 @@ Upgrading from synthetic data to the full Kaggle Olist dataset surfaced and reso
 ## Quick Start
 
 ### 1. Environment & Dataset Setup
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 Place the extracted Kaggle Olist CSVs in `data/raw/` (excluded by `.gitignore`):
 - `olist_orders_dataset.csv` → `data/raw/orders.csv`
@@ -93,23 +93,25 @@ Place the extracted Kaggle Olist CSVs in `data/raw/` (excluded by `.gitignore`):
 - `olist_customers_dataset.csv` → `data/raw/customers.csv`
 
 Or generate the deterministic synthetic dataset if running without Kaggle files:
-```bash
+```powershell
 python src/ingestion/generate_sample_data.py
 ```
 
 ### 2. Local Python Environment & Automated Tests
-```bash
+```powershell
 python -m venv .venv
-# Windows PowerShell: .\.venv\Scripts\Activate.ps1
-# macOS/Linux:        source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python -m unittest discover -v tests
+$env:PYTHONPATH="."; python -m unittest discover -v tests
 ```
 
 ### 3. Run the Full Docker Stack
-```bash
+```powershell
 docker compose up -d --build
-bash debezium/register_connector.sh
+# Register Debezium connector (PowerShell):
+$body = Get-Content debezium\register_postgres_connector.json -Raw; Invoke-RestMethod -Method Post -Uri http://localhost:8083/connectors -ContentType application/json -Body $body
+# Or via bash: bash debezium/register_connector.sh
 ```
 - **Airflow UI:** `http://localhost:8080` (`admin` / `admin`) — unpause and trigger `de01_enterprise_data_platform`
 - **Debezium Connect REST API:** `http://localhost:8083/connectors/olist-source-postgres-connector/status`

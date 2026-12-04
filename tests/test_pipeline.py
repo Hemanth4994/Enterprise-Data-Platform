@@ -222,6 +222,101 @@ class TestDE01Pipeline(unittest.TestCase):
         res = validate_orders_and_items(orders_csv, items_csv, customers_csv)
         self.assertTrue(res["success"], f"Real Olist DQ failed: {res['failures']}")
 
+    def test_dag_pre_load_gate_order_and_sample_generation(self):
+        import importlib.util
+        import sys
+        import types
+
+        dag_path = ROOT / "airflow" / "dags" / "enterprise_platform_dag.py"
+        dag_src = dag_path.read_text(encoding="utf-8")
+        self.assertIn('task_id="dq_gate"', dag_src)
+        self.assertNotIn("great_expectations_dq_gate", dag_src)
+        self.assertIn("dq_gate >> ingest_csv >> consume_cdc", dag_src)
+        self.assertIn("[consume_cdc, ingest_api] >> dbt_build >> emit_lineage", dag_src)
+
+        edges: list[tuple[str, str]] = []
+
+        class _DummyOp:
+            def __init__(self, **kwargs):
+                self.task_id = kwargs.get("task_id")
+
+            def __rshift__(self, other):
+                edges.append((self.task_id, other.task_id))
+                return other
+
+            def __rrshift__(self, others):
+                for upstream in others:
+                    edges.append((upstream.task_id, self.task_id))
+                return self
+
+        class _DummyDAG:
+            def __init__(self, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        airflow_mod = types.ModuleType("airflow")
+        airflow_mod.DAG = _DummyDAG
+        ops_mod = types.ModuleType("airflow.operators")
+        py_mod = types.ModuleType("airflow.operators.python")
+        py_mod.PythonOperator = _DummyOp
+        bash_mod = types.ModuleType("airflow.operators.bash")
+        bash_mod.BashOperator = _DummyOp
+
+        saved_modules = {
+            name: sys.modules.get(name)
+            for name in ("airflow", "airflow.operators", "airflow.operators.python", "airflow.operators.bash")
+        }
+        try:
+            sys.modules["airflow"] = airflow_mod
+            sys.modules["airflow.operators"] = ops_mod
+            sys.modules["airflow.operators.python"] = py_mod
+            sys.modules["airflow.operators.bash"] = bash_mod
+            spec = importlib.util.spec_from_file_location("test_de01_dag_module", dag_path)
+            dag_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(dag_mod)
+
+            self.assertEqual(
+                edges,
+                [
+                    ("dq_gate", "ingest_csv_to_raw"),
+                    ("ingest_csv_to_raw", "consume_cdc_to_raw"),
+                    ("consume_cdc_to_raw", "dbt_run_and_test"),
+                    ("ingest_weather_api_to_raw", "dbt_run_and_test"),
+                    ("dbt_run_and_test", "emit_datahub_lineage"),
+                ],
+            )
+
+            with tempfile.TemporaryDirectory() as td:
+                tmp_root = Path(td)
+                orig_root = dag_mod.PROJECT_ROOT
+                try:
+                    dag_mod.PROJECT_ROOT = tmp_root
+                    res = dag_mod._run_data_quality_gate()
+                    self.assertTrue(res["success"])
+                    self.assertTrue((tmp_root / "data" / "raw" / "orders.csv").exists())
+                    self.assertEqual(res["orders_checked"], 120)
+
+                    # Inject invalid price and confirm gate raises before load
+                    items_path = tmp_root / "data" / "raw" / "order_items.csv"
+                    items_df = pd.read_csv(items_path)
+                    items_df.loc[0, "price"] = -1.0
+                    items_df.to_csv(items_path, index=False)
+                    with self.assertRaises(ValueError):
+                        dag_mod._run_data_quality_gate()
+                finally:
+                    dag_mod.PROJECT_ROOT = orig_root
+        finally:
+            for name, mod in saved_modules.items():
+                if mod is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = mod
+
 
 if __name__ == "__main__":
     unittest.main()

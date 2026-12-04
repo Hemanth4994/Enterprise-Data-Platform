@@ -1,4 +1,4 @@
-"""Build and emit DataHub dataset lineage graph (raw -> staging -> intermediate -> marts)."""
+"""Build and export dataset lineage snapshot JSON (raw -> staging -> intermediate -> marts)."""
 import json
 from pathlib import Path
 
@@ -29,4 +29,4 @@ def export_lineage_snapshot(out_path: Path) -> Path:
 if __name__ == "__main__":
     default_path = Path(__file__).resolve().parent / "lineage_snapshot.json"
     snapshot = export_lineage_snapshot(default_path)
-    print(f"Exported DataHub lineage snapshot to {snapshot} ({len(LINEAGE_GRAPH)} downstream datasets)")
+    print(f"Exported lineage snapshot (JSON) to {snapshot} ({len(LINEAGE_GRAPH)} downstream datasets)")

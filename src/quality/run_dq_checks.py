@@ -1,4 +1,4 @@
-"""Great Expectations-compatible data quality gate that halts the pipeline on bad data."""
+"""Fail-fast pandas data-quality gate that halts the pipeline on bad data."""
 import argparse
 import sys
 from pathlib import Path

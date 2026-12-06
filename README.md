@@ -1,6 +1,6 @@
 ![ci](https://github.com/Hemanth4994/enterprise-data-platform/actions/workflows/ci.yml/badge.svg)
 
-# DE-01: Enterprise Data Platform with Orchestration, CDC, and Data Quality
+# Enterprise Data Platform with Orchestration, CDC, and Data Quality
 
 An end-to-end governed data platform ingesting real-time OLTP changes (**PostgreSQL Logical WAL + Debezium + Apache Kafka**), batch **Kaggle Olist Brazilian E-Commerce** datasets (`99,441` orders, `112,650` order items, `99,441` customers), and external REST API forecasts (**Open-Meteo**) into a layered **PostgreSQL 15** warehouse (`raw` → `staging` → `intermediate` → `marts`) with a fail-fast **pandas data-quality gate**, incremental **dbt-postgres** transformations, **lineage snapshot (JSON export) plus ingestion recipes (config)**, and **SLA** alerting.
 
